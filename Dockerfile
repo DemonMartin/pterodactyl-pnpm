@@ -6,12 +6,13 @@ ARG NODE_IMAGE=node:lts-trixie-slim
 
 FROM ${NODE_IMAGE}
 
-# Resolved to an exact version by CI; "latest" works for local builds.
-ARG PNPM_VERSION=latest
-
 LABEL org.opencontainers.image.source="https://github.com/DemonMartin/pterodactyl-pnpm"
 LABEL org.opencontainers.image.description="Pterodactyl image for Node.js apps managed with pnpm: any Node.js version, any pnpm version, robust Git deployment"
 LABEL org.opencontainers.image.licenses="MIT"
+
+# An ARG invalidates every RUN below it when it changes. CI passes the ISO week,
+# so the system packages are reinstalled weekly to pick up security updates.
+ARG APT_REFRESH=
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -25,7 +26,6 @@ RUN apt-get update \
         iproute2 \
         iputils-ping \
         jq \
-        libnss3 \
         libsqlite3-dev \
         libtool \
         openssh-client \
@@ -95,6 +95,11 @@ RUN apt-get update \
 # @pnpm/exe is the standalone build: it bundles its own runtime, so pnpm keeps
 # working whatever Node.js version the server selects. Corepack is removed so
 # nothing can shadow the pnpm binary.
+#
+# PNPM_VERSION is declared here and not at the top, so a pnpm release does not
+# rebuild the system packages and servers only download this layer again.
+# CI resolves it to an exact version; "latest" works for local builds.
+ARG PNPM_VERSION=latest
 RUN npm install --global --no-fund --no-audit "@pnpm/exe@${PNPM_VERSION}" \
     && npm cache clean --force \
     && rm -rf /usr/local/lib/node_modules/corepack /usr/local/bin/corepack \
@@ -112,12 +117,15 @@ RUN useradd --uid 988 --user-group --home-dir /home/container --create-home --sh
 USER container
 # NODE_VERSION / YARN_VERSION from the node base image are cleared: here
 # NODE_VERSION is the server's choice of Node.js (see entrypoint.sh).
+# NODE_COMPILE_CACHE keeps compiled code of the app's modules in the volume, so
+# later starts load them faster (Node.js 22.1+, ignored by older versions).
 ENV NODE_VERSION= \
     YARN_VERSION= \
     USER=container \
     HOME=/home/container \
     PNPM_HOME=/home/container/.local/share/pnpm \
     PATH=/home/container/.local/share/pnpm/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    NODE_COMPILE_CACHE=/home/container/.cache/node-compile-cache \
     GIT_TERMINAL_PROMPT=0 \
     pnpm_config_confirm_modules_purge=false \
     npm_config_update_notifier=false
