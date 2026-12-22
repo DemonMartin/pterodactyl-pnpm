@@ -8,9 +8,9 @@ ghcr.io/demonmartin/pterodactyl-pnpm:latest
 
 - **Any Node.js version.** The current LTS is bundled. Set `NODE_VERSION` to a major (`22`), an exact version (`18.20.8`), `lts` or `latest`, and pnpm installs it once into the server volume. Switching back to a cached version takes well under a second.
 - **Any pnpm version.** The standalone pnpm build is bundled. It does not depend on the selected Node.js, so pnpm keeps working with Node.js 18 as well as 26. The project's `packageManager` field is honoured, and `PNPM_VERSION` overrides it.
-- **Fast starts.** The pnpm store lives in the server volume on the same filesystem as the project. Packages are hard-linked instead of copied, and a restart with nothing to do takes under 100 ms.
+- **Fast starts.** The pnpm store lives in the server volume on the same filesystem as the project. Packages are hard-linked instead of copied, and a restart with nothing to do takes under 100 ms. Node.js also keeps its compile cache there, so large apps load faster from the second start on.
 - **Robust Git deployment.** Clones into non-empty directories and mirrors the remote branch on update, even with local edits, diverged history, stale locks or a changed remote URL. Tokens come from a credential helper and are never written to disk. It never prompts for a password, and when Git is unreachable the server still starts with its current code.
-- **Always current.** GitHub Actions checks every day for new pnpm and Node.js LTS releases and rebuilds every Monday for Debian security updates. Wings pulls the new image on the next restart.
+- **Always current.** GitHub Actions checks every day for new pnpm and Node.js LTS releases and reinstalls the system packages every week for Debian security updates. Wings pulls the new image on the next restart.
 - **Batteries included.** Build tools for native modules (`build-essential`, `python3`), `git`, `ffmpeg`, `sqlite3`, and the system libraries and fonts for headless and headful Chromium/Chrome and Firefox (Playwright, Puppeteer, Selenium), plus Xvfb. `linux/amd64` and `linux/arm64`.
 
 ## Usage
@@ -68,6 +68,7 @@ Everything persistent lives in the server volume (`/home/container`), so it surv
 | `.local/share/pnpm/store` | pnpm content-addressable store, hard-linked into `node_modules` |
 | `.local/share/pnpm/global`, `.local/share/pnpm/bin` | Node.js versions and pnpm versions selected via the variables |
 | `.cache/pnpm` | pnpm metadata cache |
+| `.cache/node-compile-cache` | compiled code of the app's modules (Node.js 22.1+), safe to delete. Set `NODE_DISABLE_COMPILE_CACHE=1` to turn it off |
 | `.cache/ms-playwright`, `.cache/puppeteer` | browsers, if the project downloads them |
 | `.cache/tmp` | `TMPDIR`, cleared on each start (Wings' `/tmp` is only 100 MB) |
 
@@ -90,4 +91,4 @@ docker build -t pterodactyl-pnpm:dev .
 bash tests/run.sh pterodactyl-pnpm:dev
 ```
 
-The tests run containers the way Wings does: UID 988, a TTY, a 100 MB tmpfs on `/tmp`, and the server volume at `/home/container`. They cover the variables above, Git edge cases, credentials, signals and offline starts, and with browsers enabled also Playwright and Puppeteer. Set `SKIP_BROWSERS=1` to skip the browser downloads.
+The tests run containers the way Wings does: UID 988, a TTY, a 100 MB tmpfs on `/tmp`, and the server volume at `/home/container`. They cover the variables above, Git edge cases, credentials, signals and offline starts, and with browsers enabled also Playwright and Puppeteer. Set `SKIP_BROWSERS=1` to skip the browser downloads. Test groups run in parallel, and `bash tests/run.sh pterodactyl-pnpm:dev git signals` runs only the named ones.
